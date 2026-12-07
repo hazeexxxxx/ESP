@@ -235,55 +235,94 @@ local function buildESP(plr)
         end
     end
 
-    -- ── Billboard (name + HP + dist) ─────────────────────────────────────────
+    -- ── Billboard (name + dist, anchored above head) ─────────────────────────
     local bb = Instance.new("BillboardGui")
-    bb.Adornee    = head
+    bb.Adornee     = head
     bb.AlwaysOnTop = true
-    bb.Size       = UDim2.new(0, 160, 0, 54)
-    bb.StudsOffset = Vector3.new(0, 2.6, 0)
-    bb.Parent     = holder
+    bb.Size        = UDim2.new(0, 180, 0, 44)
+    bb.StudsOffset = Vector3.new(0, 3.2, 0)
+    bb.Parent      = holder
 
     -- name label
     local nameLbl = Instance.new("TextLabel")
     nameLbl.BackgroundTransparency = 1
-    nameLbl.Size = UDim2.new(1, 0, 0, 18)
+    nameLbl.Size     = UDim2.new(1, 0, 0, 16)
     nameLbl.Position = UDim2.new(0, 0, 0, 0)
-    nameLbl.Font  = Enum.Font.GothamBold
+    nameLbl.Font     = Enum.Font.GothamBold
     nameLbl.TextSize = 12
     nameLbl.TextColor3 = Color3.new(1, 1, 1)
-    nameLbl.TextStrokeTransparency = 0.3
+    nameLbl.TextStrokeTransparency = 0.25
     nameLbl.TextStrokeColor3 = Color3.new(0, 0, 0)
-    nameLbl.Text  = plr.Name
+    nameLbl.Text = plr.Name
     nameLbl.Parent = bb
 
-    -- info label (HP · dist)
-    local infoLbl = Instance.new("TextLabel")
-    infoLbl.BackgroundTransparency = 1
-    infoLbl.Size = UDim2.new(1, 0, 0, 14)
-    infoLbl.Position = UDim2.new(0, 0, 0, 20)
-    infoLbl.Font  = Enum.Font.Gotham
-    infoLbl.TextSize = 10
-    infoLbl.TextColor3 = Color3.fromRGB(210, 210, 210)
-    infoLbl.TextStrokeTransparency = 0.4
-    infoLbl.Text  = ""
-    infoLbl.Parent = bb
+    -- distance label (below name)
+    local distLbl = Instance.new("TextLabel")
+    distLbl.BackgroundTransparency = 1
+    distLbl.Size     = UDim2.new(1, 0, 0, 12)
+    distLbl.Position = UDim2.new(0, 0, 0, 18)
+    distLbl.Font     = Enum.Font.Gotham
+    distLbl.TextSize = 10
+    distLbl.TextColor3 = Color3.fromRGB(180, 180, 180)
+    distLbl.TextStrokeTransparency = 0.4
+    distLbl.Text = ""
+    distLbl.Parent = bb
 
-    -- HP bar background
-    local hpBg = Instance.new("Frame")
-    hpBg.Size = UDim2.new(1, 0, 0, 4)
-    hpBg.Position = UDim2.new(0, 0, 0, 36)
-    hpBg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-    hpBg.BorderSizePixel = 0
-    hpBg.Parent = bb
-    local hpBgC = Instance.new("UICorner"); hpBgC.CornerRadius = UDim.new(1,0); hpBgC.Parent = hpBg
+    -- ── HP BillboardGui — vertical bar on LEFT side of body ──────────────────
+    --    Adornee = HumanoidRootPart so it tracks the torso, not the head.
+    local hpBb = Instance.new("BillboardGui")
+    hpBb.Adornee      = root
+    hpBb.AlwaysOnTop  = true
+    hpBb.Size         = UDim2.new(0, 46, 0, 60)   -- wide enough for bar + text
+    hpBb.StudsOffset  = Vector3.new(-1.4, 0, 0)    -- offset left of body
+    hpBb.Parent       = holder
 
-    -- HP bar fill
+    -- outer track (dark bg)
+    local hpTrack = Instance.new("Frame")
+    hpTrack.AnchorPoint = Vector2.new(0, 0.5)
+    hpTrack.Position    = UDim2.new(0, 0, 0.5, 0)
+    hpTrack.Size        = UDim2.new(0, 4, 0, 50)
+    hpTrack.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    hpTrack.BorderSizePixel  = 0
+    hpTrack.Parent = hpBb
+    local htc = Instance.new("UICorner"); htc.CornerRadius = UDim.new(1,0); htc.Parent = hpTrack
+
+    -- inner fill (bottom-anchored — grows upward as HP increases)
     local hpFill = Instance.new("Frame")
-    hpFill.Size = UDim2.new(1, 0, 1, 0)
+    hpFill.AnchorPoint = Vector2.new(0, 1)
+    hpFill.Position    = UDim2.new(0, 0, 1, 0)
+    hpFill.Size        = UDim2.new(1, 0, 1, 0)   -- starts full
     hpFill.BackgroundColor3 = Color3.fromRGB(80, 220, 100)
-    hpFill.BorderSizePixel = 0
-    hpFill.Parent = hpBg
-    local hpFillC = Instance.new("UICorner"); hpFillC.CornerRadius = UDim.new(1,0); hpFillC.Parent = hpFill
+    hpFill.BorderSizePixel  = 0
+    hpFill.ClipsDescendants = false
+    hpFill.Parent = hpTrack
+    local hfc = Instance.new("UICorner"); hfc.CornerRadius = UDim.new(1,0); hfc.Parent = hpFill
+
+    -- subtle glow behind fill
+    local hpGlow = Instance.new("Frame")
+    hpGlow.AnchorPoint = Vector2.new(0.5, 1)
+    hpGlow.Position    = UDim2.new(0.5, 0, 1, 0)
+    hpGlow.Size        = UDim2.new(3, 0, 1, 0)
+    hpGlow.BackgroundColor3 = Color3.fromRGB(80, 220, 100)
+    hpGlow.BackgroundTransparency = 0.82
+    hpGlow.BorderSizePixel  = 0
+    hpGlow.ZIndex = 0
+    hpGlow.Parent = hpTrack
+    local hgc = Instance.new("UICorner"); hgc.CornerRadius = UDim.new(1,0); hgc.Parent = hpGlow
+
+    -- HP number label (to the right of bar)
+    local hpNumLbl = Instance.new("TextLabel")
+    hpNumLbl.AnchorPoint = Vector2.new(0, 0.5)
+    hpNumLbl.Position    = UDim2.new(0, 8, 0.5, 0)
+    hpNumLbl.Size        = UDim2.new(0, 36, 0, 14)
+    hpNumLbl.BackgroundTransparency = 1
+    hpNumLbl.Font     = Enum.Font.GothamBold
+    hpNumLbl.TextSize = 10
+    hpNumLbl.TextColor3 = Color3.new(1, 1, 1)
+    hpNumLbl.TextStrokeTransparency = 0.3
+    hpNumLbl.TextXAlignment = Enum.TextXAlignment.Left
+    hpNumLbl.Text = "100"
+    hpNumLbl.Parent = hpBb
 
     -- ── Tracer line (ScreenGui drawing) ─────────────────────────────────────
     local tracerLine = Instance.new("LineHandleAdornment")
@@ -296,14 +335,17 @@ local function buildESP(plr)
     tracerLine.Parent      = holder
 
     espStore[plr] = {
-        holder   = holder,
-        boxes    = boxes,
-        bb       = bb,
-        nameLbl  = nameLbl,
-        infoLbl  = infoLbl,
-        hpFill   = hpFill,
-        hpBg     = hpBg,
-        tracer   = tracerLine,
+        holder    = holder,
+        boxes     = boxes,
+        bb        = bb,
+        nameLbl   = nameLbl,
+        distLbl   = distLbl,
+        hpBb      = hpBb,
+        hpFill    = hpFill,
+        hpGlow    = hpGlow,
+        hpNumLbl  = hpNumLbl,
+        tracer    = tracerLine,
+        lastHpPct = 1,   -- for smooth tween
     }
 end
 
@@ -359,12 +401,15 @@ RunService.RenderStepped:Connect(function()
             local maxHp = hum.MaxHealth
             local hpPct = maxHp > 0 and math.clamp(hp / maxHp, 0, 1) or 0
 
-            -- HP bar color gradient: green → yellow → red
-            local hpColor = Color3.fromRGB(
-                round(255 * (1 - hpPct)),
-                round(255 * hpPct),
-                40
-            )
+            -- HP color: green (100%) → yellow (50%) → red (0%)
+            local hpColor
+            if hpPct > 0.5 then
+                local t = (hpPct - 0.5) * 2
+                hpColor = Color3.fromRGB(round(255*(1-t)), 220, 60)
+            else
+                local t = hpPct * 2
+                hpColor = Color3.fromRGB(220, round(200*t), 40)
+            end
 
             -- ── Box ──────────────────────────────────────────────────────────
             for part, box in pairs(d.boxes) do
@@ -372,34 +417,52 @@ RunService.RenderStepped:Connect(function()
                     box.Visible      = cfg.box
                     box.Color3       = color
                     box.Transparency = cfg.transparency
-                    if part.Parent ~= char then   -- part removed (accessories etc)
+                    if part.Parent ~= char then
                         box:Destroy()
                         d.boxes[part] = nil
                     end
                 end
             end
 
-            -- ── Billboard ────────────────────────────────────────────────────
-            d.bb.Enabled = cfg.name or cfg.health or cfg.distance
+            -- ── Name / distance billboard ─────────────────────────────────────
+            d.bb.Enabled = cfg.name or cfg.distance
 
             if d.bb.Enabled then
-                -- name
                 d.nameLbl.Visible = cfg.name
                 d.nameLbl.Text    = plr.DisplayName ~= plr.Name
-                    and (plr.DisplayName .. " (" .. plr.Name .. ")")
+                    and (plr.DisplayName .. "  (" .. plr.Name .. ")")
                     or  plr.Name
 
-                -- info (HP · distance)
-                local infoParts = {}
-                if cfg.health   then table.insert(infoParts, round(hp) .. " HP") end
-                if cfg.distance then table.insert(infoParts, dist .. " st") end
-                d.infoLbl.Visible = #infoParts > 0
-                d.infoLbl.Text    = table.concat(infoParts, "  ·  ")
+                d.distLbl.Visible = cfg.distance
+                d.distLbl.Text    = dist .. " st"
+            end
 
-                -- HP bar
-                d.hpBg.Visible  = cfg.health
-                d.hpFill.Size   = UDim2.new(hpPct, 0, 1, 0)
-                d.hpFill.BackgroundColor3 = hpColor
+            -- ── HP vertical bar ───────────────────────────────────────────────
+            d.hpBb.Enabled = cfg.health
+
+            if cfg.health then
+                -- smooth tween on big HP changes, instant on small ones
+                local prev = d.lastHpPct
+                local delta = math.abs(hpPct - prev)
+
+                if delta > 0.001 then
+                    d.lastHpPct = hpPct
+                    local tweenTime = delta > 0.1 and 0.25 or 0.08
+
+                    TweenService:Create(d.hpFill, TweenInfo.new(tweenTime, Enum.EasingStyle.Quad), {
+                        Size = UDim2.new(1, 0, hpPct, 0),
+                        BackgroundColor3 = hpColor,
+                    }):Play()
+                    TweenService:Create(d.hpGlow, TweenInfo.new(tweenTime, Enum.EasingStyle.Quad), {
+                        Size = UDim2.new(3, 0, hpPct, 0),
+                        BackgroundColor3 = hpColor,
+                    }):Play()
+                end
+
+                -- HP number: show as integer, colour matches bar
+                local hpInt = round(hp)
+                d.hpNumLbl.Text       = tostring(hpInt)
+                d.hpNumLbl.TextColor3 = hpColor
             end
 
             -- ── Tracer ───────────────────────────────────────────────────────
@@ -421,14 +484,15 @@ RunService.RenderStepped:Connect(function()
             end
 
         else
-            -- out of range, dead, or teammate — hide or remove
+            -- out of range, dead, or teammate — hide
             if espStore[plr] then
                 local d = espStore[plr]
                 for _, box in pairs(d.boxes) do
                     if box and box.Parent then box.Visible = false end
                 end
-                d.bb.Enabled      = false
-                d.tracer.Visible  = false
+                d.bb.Enabled     = false
+                d.hpBb.Enabled   = false
+                d.tracer.Visible = false
             end
         end
     end
