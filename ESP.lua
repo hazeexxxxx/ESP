@@ -1,7 +1,3 @@
--- ╔════════════════════════════════════════════════╗
--- ║   ESP  ·  custom mobile UI  (no Rayfield)      ║
--- ╚════════════════════════════════════════════════╝
-
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -11,7 +7,6 @@ local CoreGui          = game:GetService("CoreGui")
 local LP   = Players.LocalPlayer
 local genv = (getgenv and getgenv()) or _G
 
--- re-execute safe: unload previous instance first
 if genv.ESP_UNLOAD then pcall(genv.ESP_UNLOAD) end
 
 local guiParent = CoreGui
@@ -20,16 +15,16 @@ do
     if ok and p then guiParent = p end
 end
 
--- ─── Config ──────────────────────────────────────────────────────────────────
 local cfg = {
     enabled      = false,
-    box          = true,
+    box3d        = true,
+    chams        = true,
     name         = true,
     health       = true,
     distance     = true,
     lookDir      = false,
     tracer       = false,
-    tracerOrigin = "Bottom",   -- Bottom | Center | Top
+    tracerOrigin = "Bottom",
     teamCheck    = false,
     maxDist      = 500,
     transparency = 0.5,
@@ -38,7 +33,6 @@ local cfg = {
     colorTracer  = Color3.fromRGB(255, 255, 255),
 }
 
--- ─── Theme ───────────────────────────────────────────────────────────────────
 local T = {
     bg      = Color3.fromRGB(17, 17, 19),
     surface = Color3.fromRGB(26, 26, 29),
@@ -57,7 +51,6 @@ local PRESETS = {
     Color3.fromRGB(170, 100, 255), Color3.fromRGB(255, 255, 255),
 }
 
--- ─── Small helpers ───────────────────────────────────────────────────────────
 local conns = {}
 local function track(c) conns[#conns + 1] = c; return c end
 
@@ -74,37 +67,33 @@ local function stroke(p, color, th)
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
     }, p)
 end
-local function isPointer(i)
+local function isPtr(i)
     return i.UserInputType == Enum.UserInputType.MouseButton1
         or i.UserInputType == Enum.UserInputType.Touch
 end
-local function isMove(i)
+local function isMv(i)
     return i.UserInputType == Enum.UserInputType.MouseMovement
         or i.UserInputType == Enum.UserInputType.Touch
 end
 local function round(n) return math.floor(n + 0.5) end
 
--- ─── ScreenGuis ──────────────────────────────────────────────────────────────
 local gui = make("ScreenGui", {
     Name = "ESPUI", ResetOnSpawn = false, IgnoreGuiInset = true,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999,
 }, guiParent)
 
--- full-screen layer for tracer / look lines (never blocks touch)
 local overlay = make("Frame", {
     Name = "Overlay", BackgroundTransparency = 1, BorderSizePixel = 0,
     Size = UDim2.fromScale(1, 1), Active = false, ZIndex = 1,
 }, gui)
 
--- container for world adornments + billboards
 local world = make("Folder", { Name = "ESPWorld" }, guiParent)
 
--- ─── Draggable (works with touch + mouse, distinguishes tap vs drag) ─────────
-local function makeDraggable(handle, target, onTap)
+local function dragify(handle, target, onTap)
     local dragging, moved = false, false
     local startPt, startPos
     track(handle.InputBegan:Connect(function(i)
-        if isPointer(i) then
+        if isPtr(i) then
             dragging, moved = true, false
             startPt, startPos = i.Position, target.Position
             local c; c = i.Changed:Connect(function()
@@ -117,7 +106,7 @@ local function makeDraggable(handle, target, onTap)
         end
     end))
     track(UserInputService.InputChanged:Connect(function(i)
-        if dragging and isMove(i) then
+        if dragging and isMv(i) then
             local d = i.Position - startPt
             if d.Magnitude > 8 then moved = true end
             if moved then
@@ -132,7 +121,6 @@ local function makeDraggable(handle, target, onTap)
     end))
 end
 
--- ─── Panel ───────────────────────────────────────────────────────────────────
 local PW      = 280
 local HEADER  = 44
 local vpY     = workspace.CurrentCamera.ViewportSize.Y
@@ -150,6 +138,13 @@ local header = make("Frame", {
     Size = UDim2.new(1, 0, 0, HEADER), BackgroundColor3 = T.surface,
     BorderSizePixel = 0, Active = true,
 }, panel)
+corner(header, 11)
+
+make("Frame", {
+    AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1),
+    Size = UDim2.new(1, 0, 0, 11), BackgroundColor3 = T.surface,
+    BorderSizePixel = 0,
+}, header)
 
 make("TextLabel", {
     Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0, 60, 1, 0),
@@ -168,10 +163,9 @@ make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, body)
 make("UIPadding", { PaddingBottom = UDim.new(0, 8) }, body)
 
 local order = 0
-local function nextOrder() order = order + 1; return order end
+local function nxt() order = order + 1; return order end
 
--- ─── Components ──────────────────────────────────────────────────────────────
-local function makeSwitch(parent, initial, onToggle)
+local function mkSwitch(parent, initial, onToggle)
     local trk = make("TextButton", {
         AnchorPoint = Vector2.new(1, 0.5), Size = UDim2.fromOffset(42, 24),
         Text = "", AutoButtonColor = false, BackgroundColor3 = T.off, BorderSizePixel = 0,
@@ -200,32 +194,32 @@ local function makeSwitch(parent, initial, onToggle)
     return trk
 end
 
-local function addSection(text)
+local function secHead(text)
     local l = make("TextLabel", {
         Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1,
         Text = string.upper(text), Font = Enum.Font.GothamBold, TextSize = 10,
         TextColor3 = T.muted, TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Bottom, LayoutOrder = nextOrder(),
+        TextYAlignment = Enum.TextYAlignment.Bottom, LayoutOrder = nxt(),
     }, body)
     make("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingBottom = UDim.new(0, 4) }, l)
 end
 
-local function addToggle(label, key)
+local function ctlToggle(label, key)
     local row = make("Frame", {
-        Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+        Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, LayoutOrder = nxt(),
     }, body)
     make("TextLabel", {
         Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -80, 1, 0),
         BackgroundTransparency = 1, Text = label, Font = Enum.Font.Gotham,
         TextSize = 13, TextColor3 = T.text, TextXAlignment = Enum.TextXAlignment.Left,
     }, row)
-    local sw = makeSwitch(row, cfg[key], function(v) cfg[key] = v end)
+    local sw = mkSwitch(row, cfg[key], function(v) cfg[key] = v end)
     sw.Position = UDim2.new(1, -14, 0.5, 0)
 end
 
-local function addSlider(label, key, min, max, step, fmt)
+local function ctlSlider(label, key, min, max, step, fmt)
     local row = make("Frame", {
-        Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+        Size = UDim2.new(1, 0, 0, 58), BackgroundTransparency = 1, LayoutOrder = nxt(),
     }, body)
     make("TextLabel", {
         Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -90, 0, 18),
@@ -274,9 +268,9 @@ local function addSlider(label, key, min, max, step, fmt)
 
     local dragging = false
     track(hit.InputBegan:Connect(function(i)
-        if isPointer(i) then
+        if isPtr(i) then
             dragging = true
-            body.ScrollingEnabled = false   -- stop panel scrolling while sliding
+            body.ScrollingEnabled = false
             update(i.Position.X)
             local c; c = i.Changed:Connect(function()
                 if i.UserInputState == Enum.UserInputState.End then
@@ -288,14 +282,14 @@ local function addSlider(label, key, min, max, step, fmt)
         end
     end))
     track(UserInputService.InputChanged:Connect(function(i)
-        if dragging and isMove(i) then update(i.Position.X) end
+        if dragging and isMv(i) then update(i.Position.X) end
     end))
     render()
 end
 
-local function addSegment(label, key, options)
+local function ctlSeg(label, key, options)
     local row = make("Frame", {
-        Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+        Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 1, LayoutOrder = nxt(),
     }, body)
     make("TextLabel", {
         Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -28, 0, 18),
@@ -328,9 +322,9 @@ local function addSegment(label, key, options)
     render()
 end
 
-local function addColors(label, key)
+local function ctlColor(label, key)
     local row = make("Frame", {
-        Size = UDim2.new(1, 0, 0, 68), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+        Size = UDim2.new(1, 0, 0, 68), BackgroundTransparency = 1, LayoutOrder = nxt(),
     }, body)
     make("TextLabel", {
         Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -28, 0, 18),
@@ -355,32 +349,31 @@ local function addColors(label, key)
     render()
 end
 
--- ─── Build menu ──────────────────────────────────────────────────────────────
-addSection("Visuals")
-addToggle("Box", "box")
-addToggle("Name", "name")
-addToggle("Health", "health")
-addToggle("Distance", "distance")
-addToggle("Look direction", "lookDir")
+secHead("Visuals")
+ctlToggle("Box 3D", "box3d")
+ctlToggle("Chams", "chams")
+ctlToggle("Name", "name")
+ctlToggle("Health", "health")
+ctlToggle("Distance", "distance")
+ctlToggle("Look direction", "lookDir")
 
-addSection("Tracer")
-addToggle("Tracer", "tracer")
-addSegment("Origin", "tracerOrigin", { "Bottom", "Center", "Top" })
+secHead("Tracer")
+ctlToggle("Tracer", "tracer")
+ctlSeg("Origin", "tracerOrigin", { "Bottom", "Center", "Top" })
 
-addSection("Filter")
-addToggle("Team check (hide teammates)", "teamCheck")
-addSlider("Max distance", "maxDist", 50, 2000, 25, "%d st")
-addSlider("Box transparency", "transparency", 0, 1, 0.05, "%.2f")
+secHead("Filter")
+ctlToggle("Team check (hide teammates)", "teamCheck")
+ctlSlider("Max distance", "maxDist", 50, 2000, 25, "%d st")
+ctlSlider("Chams transparency", "transparency", 0, 1, 0.05, "%.2f")
 
-addSection("Colors")
-addColors("Enemy", "colorEnemy")
-addColors("Team", "colorTeam")
-addColors("Tracer", "colorTracer")
+secHead("Colors")
+ctlColor("Enemy", "colorEnemy")
+ctlColor("Team", "colorTeam")
+ctlColor("Tracer", "colorTracer")
 
--- unload button
 do
     local wrap = make("Frame", {
-        Size = UDim2.new(1, 0, 0, 56), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+        Size = UDim2.new(1, 0, 0, 56), BackgroundTransparency = 1, LayoutOrder = nxt(),
     }, body)
     local ub = make("TextButton", {
         Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 38),
@@ -392,7 +385,6 @@ do
     track(ub.Activated:Connect(function() if genv.ESP_UNLOAD then genv.ESP_UNLOAD() end end))
 end
 
--- ─── Bubble (minimized state) ────────────────────────────────────────────────
 local bubble = make("TextButton", {
     Name = "Bubble", Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(12, 48),
     BackgroundColor3 = T.bg, Text = "ESP", Font = Enum.Font.GothamBold, TextSize = 12,
@@ -415,7 +407,6 @@ local function restore()
     bubble.Visible, panel.Visible = false, true
 end
 
--- header controls: master switch + minimize
 local minBtn = make("TextButton", {
     AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
     Size = UDim2.fromOffset(32, 32), BackgroundTransparency = 1, Text = "–",
@@ -430,29 +421,25 @@ make("TextLabel", {
     TextXAlignment = Enum.TextXAlignment.Right,
 }, header)
 
--- (clearAll is defined below; looked up at call time)
 local clearAll
-local masterSw = makeSwitch(header, false, function(v)
+local masterSw = mkSwitch(header, false, function(v)
     cfg.enabled = v
     if not v and clearAll then clearAll() end
 end)
 masterSw.Position = UDim2.new(1, -46, 0.5, 0)
 
-makeDraggable(header, panel)
-makeDraggable(bubble, bubble, restore)
+dragify(header, panel)
+dragify(bubble, bubble, restore)
 
--- ═════════════════════════════════════════════════════════════════════════════
---  ESP CORE
--- ═════════════════════════════════════════════════════════════════════════════
-local store = {}   -- [player] = per-player objects
+local store = {}
 
-local function getRoot(char)
+local function rootOf(char)
     return char:FindFirstChild("HumanoidRootPart")
         or char.PrimaryPart
         or char:FindFirstChildWhichIsA("BasePart")
 end
 
-local function hpColor(pct)
+local function hpCol(pct)
     if pct > 0.5 then
         local t = (pct - 0.5) * 2
         return Color3.fromRGB(round(255 * (1 - t)), 220, 60)
@@ -460,20 +447,18 @@ local function hpColor(pct)
     return Color3.fromRGB(220, round(200 * pct * 2), 40)
 end
 
--- world -> screen (Vector2) and "in front of camera" flag
 local function w2s(pos)
     local v = workspace.CurrentCamera:WorldToViewportPoint(pos)
     return Vector2.new(v.X, v.Y), v.Z > 0
 end
 
--- thin line made from a rotated Frame (works on every executor, no Drawing API)
-local function newLine()
+local function mkLine()
     return make("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5), BorderSizePixel = 0,
         BackgroundColor3 = Color3.new(1, 1, 1), Visible = false, ZIndex = 1,
     }, overlay)
 end
-local function setLine(f, a, b, color, thickness)
+local function putLine(f, a, b, color, thickness)
     local d = b - a
     f.Visible = true
     f.BackgroundColor3 = color
@@ -482,17 +467,51 @@ local function setLine(f, a, b, color, thickness)
     f.Rotation = math.deg(math.atan2(d.Y, d.X))
 end
 
-local function removeESP(plr)
+local BOX_SIZE   = Vector3.new(4, 5.7, 2.5)
+local BOX_OFFSET = Vector3.new(0, -0.15, 0)
+local NEAR       = 0.1
+
+local CORNERS = {}
+for ix = -1, 1, 2 do
+    for iy = -1, 1, 2 do
+        for iz = -1, 1, 2 do
+            table.insert(CORNERS, Vector3.new(ix, iy, iz) * 0.5)
+        end
+    end
+end
+
+local EDGES = {}
+for i = 1, #CORNERS do
+    for j = i + 1, #CORNERS do
+        local d = CORNERS[i] - CORNERS[j]
+        local diff = (d.X ~= 0 and 1 or 0) + (d.Y ~= 0 and 1 or 0) + (d.Z ~= 0 and 1 or 0)
+        if diff == 1 then table.insert(EDGES, { i, j }) end
+    end
+end
+
+local function clipNear(camCF, a, b)
+    local ca, cb = camCF:PointToObjectSpace(a), camCF:PointToObjectSpace(b)
+    local nz = -NEAR
+    if ca.Z > nz and cb.Z > nz then return nil end
+    if ca.Z > nz then a = a:Lerp(b, (nz - ca.Z) / (cb.Z - ca.Z))
+    elseif cb.Z > nz then b = b:Lerp(a, (nz - cb.Z) / (ca.Z - cb.Z)) end
+    return a, b
+end
+
+local function dropESP(plr)
     local d = store[plr]
     if not d then return end
     pcall(function() d.holder:Destroy() end)
     pcall(function() d.tracer:Destroy() end)
     pcall(function() d.look:Destroy() end)
+    if d.edges then
+        for _, e in ipairs(d.edges) do pcall(function() e:Destroy() end) end
+    end
     store[plr] = nil
 end
 
 clearAll = function()
-    for plr in pairs(store) do removeESP(plr) end
+    for plr in pairs(store) do dropESP(plr) end
 end
 
 local function label(parent, y, h, font, size, color)
@@ -503,11 +522,11 @@ local function label(parent, y, h, font, size, color)
     }, parent)
 end
 
-local function buildESP(plr)
-    removeESP(plr)
+local function mkESP(plr)
+    dropESP(plr)
     local char = plr.Character
     if not char then return end
-    local root = getRoot(char)
+    local root = rootOf(char)
     local hum  = char:FindFirstChildOfClass("Humanoid")
     local head = char:FindFirstChild("Head")
     if not (root and hum and head) then return end
@@ -526,35 +545,60 @@ local function buildESP(plr)
     end
 
     local bb = make("BillboardGui", {
-        Adornee = head, AlwaysOnTop = true, Size = UDim2.fromOffset(200, 48),
-        StudsOffset = Vector3.new(0, 3, 0), Enabled = false,
+        Adornee = head, AlwaysOnTop = true, Size = UDim2.fromOffset(200, 32),
+        StudsOffset = Vector3.new(0, 2.5, 0), Enabled = false,
     }, holder)
 
+    local hpBB = make("BillboardGui", {
+        Adornee = root, AlwaysOnTop = true, Size = UDim2.fromOffset(200, 30),
+        StudsOffset = Vector3.new(0, -3.8, 0), Enabled = false,
+    }, holder)
+    local barBg = make("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2),
+        Size = UDim2.fromOffset(80, 6), BackgroundColor3 = Color3.fromRGB(20, 20, 24),
+        BackgroundTransparency = 0.2, BorderSizePixel = 0,
+    }, hpBB)
+    corner(barBg, 3)
+    local barFill = make("Frame", {
+        Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(80, 220, 110),
+        BorderSizePixel = 0,
+    }, barBg)
+    corner(barFill, 3)
+
+    local edges = {}
+    for i = 1, #EDGES do edges[i] = mkLine() end
+
     store[plr] = {
+        edges   = edges,
         char    = char,
         holder  = holder,
         boxes   = boxes,
         bb      = bb,
+        hpBB    = hpBB,
+        hpBar   = barBg,
+        hpFill  = barFill,
         nameLbl = label(bb, 0, 16, Enum.Font.GothamBold, 13, Color3.new(1, 1, 1)),
         distLbl = label(bb, 17, 14, Enum.Font.Gotham, 11, Color3.fromRGB(190, 190, 195)),
-        hpLbl   = label(bb, 32, 14, Enum.Font.GothamBold, 11, Color3.fromRGB(80, 220, 110)),
-        tracer  = newLine(),
-        look    = newLine(),
+        hpLbl   = label(hpBB, 10, 14, Enum.Font.GothamBold, 11, Color3.fromRGB(80, 220, 110)),
+        tracer  = mkLine(),
+        look    = mkLine(),
     }
 end
 
-local function hideESP(plr)
+local function hideP(plr)
     local d = store[plr]
     if not d then return end
     d.bb.Enabled = false
+    d.hpBB.Enabled = false
     for _, b in pairs(d.boxes) do b.Visible = false end
     d.tracer.Visible = false
     d.look.Visible = false
+    for _, e in ipairs(d.edges) do e.Visible = false end
 end
 
-local function stepPlayer(plr, lr, vp)
+local function updPlayer(plr, lr, vp)
     local char = plr.Character
-    local root = char and getRoot(char)
+    local root = char and rootOf(char)
     local hum  = char and char:FindFirstChildOfClass("Humanoid")
     local head = char and char:FindFirstChild("Head")
 
@@ -563,11 +607,11 @@ local function stepPlayer(plr, lr, vp)
 
     local show = root and hum and head and hum.Health > 0
         and dist <= cfg.maxDist and not (cfg.teamCheck and sameTeam)
-    if not show then hideESP(plr); return end
+    if not show then hideP(plr); return end
 
     local d = store[plr]
     if not d or d.char ~= char then
-        buildESP(plr)
+        mkESP(plr)
         d = store[plr]
         if not d then return end
     end
@@ -576,19 +620,38 @@ local function stepPlayer(plr, lr, vp)
     local rootSP, rootFront = w2s(root.Position)
     local headSP, headFront = w2s(head.Position + Vector3.new(0, head.Size.Y / 2, 0))
 
-    -- box
     for part, box in pairs(d.boxes) do
         if part.Parent ~= char then
             box:Destroy(); d.boxes[part] = nil
         else
-            box.Visible = cfg.box
+            box.Visible = cfg.chams
             box.Color3 = color
             box.Transparency = cfg.transparency
         end
     end
 
-    -- name / distance / health
-    d.bb.Enabled = rootFront and (cfg.name or cfg.distance or cfg.health)
+    if cfg.box3d then
+        local cam = workspace.CurrentCamera
+        local camCF = cam.CFrame
+        local cf = root.CFrame * CFrame.new(BOX_OFFSET)
+        local pts = {}
+        for i, c in ipairs(CORNERS) do
+            pts[i] = cf:PointToWorldSpace(c * BOX_SIZE)
+        end
+        for i, e in ipairs(EDGES) do
+            local a, b = clipNear(camCF, pts[e[1]], pts[e[2]])
+            if a then
+                putLine(d.edges[i], (w2s(a)), (w2s(b)), color, 1.5)
+            else
+                d.edges[i].Visible = false
+            end
+        end
+    else
+        for _, e in ipairs(d.edges) do e.Visible = false end
+    end
+
+    d.bb.Enabled = rootFront and (cfg.name or cfg.distance)
+    d.hpBB.Enabled = rootFront and cfg.health
     if d.bb.Enabled then
         d.nameLbl.Visible = cfg.name
         d.nameLbl.TextColor3 = color
@@ -597,14 +660,17 @@ local function stepPlayer(plr, lr, vp)
 
         d.distLbl.Visible = cfg.distance
         d.distLbl.Text = dist .. " studs"
-
-        local pct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
-        d.hpLbl.Visible = cfg.health
-        d.hpLbl.Text = round(hum.Health) .. " HP"
-        d.hpLbl.TextColor3 = hpColor(pct)
     end
 
-    -- tracer
+    if d.hpBB.Enabled then
+        local pct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+        local hc = hpCol(pct)
+        d.hpFill.Size = UDim2.fromScale(pct, 1)
+        d.hpFill.BackgroundColor3 = hc
+        d.hpLbl.Text = round(hum.Health) .. " HP"
+        d.hpLbl.TextColor3 = hc
+    end
+
     if cfg.tracer and rootFront then
         local origin
         if cfg.tracerOrigin == "Center" then
@@ -614,16 +680,15 @@ local function stepPlayer(plr, lr, vp)
         else
             origin = Vector2.new(vp.X / 2, vp.Y)
         end
-        setLine(d.tracer, origin, rootSP, cfg.colorTracer, 1.5)
+        putLine(d.tracer, origin, rootSP, cfg.colorTracer, 1.5)
     else
         d.tracer.Visible = false
     end
 
-    -- look direction
     if cfg.lookDir and headFront then
         local tipSP, tipFront = w2s(head.Position + head.CFrame.LookVector * 4)
         if tipFront then
-            setLine(d.look, headSP, tipSP, Color3.fromRGB(255, 200, 0), 2)
+            putLine(d.look, headSP, tipSP, Color3.fromRGB(255, 200, 0), 2)
         else
             d.look.Visible = false
         end
@@ -638,19 +703,18 @@ local renderConn = RunService.RenderStepped:Connect(function()
     if not cam then return end
     local vp = cam.ViewportSize
     local lc = LP.Character
-    local lr = lc and getRoot(lc)
+    local lr = lc and rootOf(lc)
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LP then
-            local ok, err = pcall(stepPlayer, plr, lr, vp)
+            local ok, err = pcall(updPlayer, plr, lr, vp)
             if not ok then warn("[ESP]", err) end
         end
     end
 end)
 track(renderConn)
 
-track(Players.PlayerRemoving:Connect(removeESP))
+track(Players.PlayerRemoving:Connect(dropESP))
 
--- ─── Unload ──────────────────────────────────────────────────────────────────
 genv.ESP_UNLOAD = function()
     cfg.enabled = false
     for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
