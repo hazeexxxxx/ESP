@@ -504,6 +504,7 @@ local function dropESP(plr)
     pcall(function() d.holder:Destroy() end)
     pcall(function() d.tracer:Destroy() end)
     pcall(function() d.look:Destroy() end)
+    pcall(function() d.hpWrap:Destroy() end)
     if d.edges then
         for _, e in ipairs(d.edges) do pcall(function() e:Destroy() end) end
     end
@@ -549,21 +550,28 @@ local function mkESP(plr)
         StudsOffset = Vector3.new(0, 2.5, 0), Enabled = false,
     }, holder)
 
-    local hpBB = make("BillboardGui", {
-        Adornee = root, AlwaysOnTop = true, Size = UDim2.fromOffset(200, 30),
-        StudsOffset = Vector3.new(0, -3.8, 0), Enabled = false,
-    }, holder)
+    local hpWrap = make("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(60, 22),
+        BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 2,
+    }, overlay)
     local barBg = make("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2),
-        Size = UDim2.fromOffset(80, 6), BackgroundColor3 = Color3.fromRGB(20, 20, 24),
-        BackgroundTransparency = 0.2, BorderSizePixel = 0,
-    }, hpBB)
+        Size = UDim2.new(1, 0, 0, 5), BackgroundColor3 = Color3.fromRGB(14, 14, 17),
+        BackgroundTransparency = 0.25, BorderSizePixel = 0, ZIndex = 2,
+    }, hpWrap)
     corner(barBg, 3)
+    stroke(barBg, Color3.new(0, 0, 0), 1)
     local barFill = make("Frame", {
         Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(80, 220, 110),
-        BorderSizePixel = 0,
+        BorderSizePixel = 0, ZIndex = 3,
     }, barBg)
     corner(barFill, 3)
+    local hpTxt = make("TextLabel", {
+        AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8),
+        Size = UDim2.fromOffset(100, 13), BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBold, TextSize = 11, Text = "",
+        TextColor3 = Color3.fromRGB(80, 220, 110),
+        TextStrokeTransparency = 0.3, TextStrokeColor3 = Color3.new(0, 0, 0), ZIndex = 2,
+    }, hpWrap)
 
     local edges = {}
     for i = 1, #EDGES do edges[i] = mkLine() end
@@ -574,12 +582,11 @@ local function mkESP(plr)
         holder  = holder,
         boxes   = boxes,
         bb      = bb,
-        hpBB    = hpBB,
-        hpBar   = barBg,
+        hpWrap  = hpWrap,
         hpFill  = barFill,
+        hpLbl   = hpTxt,
         nameLbl = label(bb, 0, 16, Enum.Font.GothamBold, 13, Color3.new(1, 1, 1)),
         distLbl = label(bb, 17, 14, Enum.Font.Gotham, 11, Color3.fromRGB(190, 190, 195)),
-        hpLbl   = label(hpBB, 10, 14, Enum.Font.GothamBold, 11, Color3.fromRGB(80, 220, 110)),
         tracer  = mkLine(),
         look    = mkLine(),
     }
@@ -589,7 +596,7 @@ local function hideP(plr)
     local d = store[plr]
     if not d then return end
     d.bb.Enabled = false
-    d.hpBB.Enabled = false
+    d.hpWrap.Visible = false
     for _, b in pairs(d.boxes) do b.Visible = false end
     d.tracer.Visible = false
     d.look.Visible = false
@@ -630,14 +637,24 @@ local function updPlayer(plr, lr, vp)
         end
     end
 
-    if cfg.box3d then
-        local cam = workspace.CurrentCamera
-        local camCF = cam.CFrame
-        local cf = root.CFrame * CFrame.new(BOX_OFFSET)
-        local pts = {}
-        for i, c in ipairs(CORNERS) do
-            pts[i] = cf:PointToWorldSpace(c * BOX_SIZE)
+    local camCF = workspace.CurrentCamera.CFrame
+    local cf = root.CFrame * CFrame.new(BOX_OFFSET)
+    local pts = {}
+    local allFront, minX, maxX, maxY = true, math.huge, -math.huge, -math.huge
+    for i, c in ipairs(CORNERS) do
+        local wp = cf:PointToWorldSpace(c * BOX_SIZE)
+        pts[i] = wp
+        local sp, front = w2s(wp)
+        if front then
+            minX = math.min(minX, sp.X)
+            maxX = math.max(maxX, sp.X)
+            maxY = math.max(maxY, sp.Y)
+        else
+            allFront = false
         end
+    end
+
+    if cfg.box3d then
         for i, e in ipairs(EDGES) do
             local a, b = clipNear(camCF, pts[e[1]], pts[e[2]])
             if a then
@@ -651,7 +668,6 @@ local function updPlayer(plr, lr, vp)
     end
 
     d.bb.Enabled = rootFront and (cfg.name or cfg.distance)
-    d.hpBB.Enabled = rootFront and cfg.health
     if d.bb.Enabled then
         d.nameLbl.Visible = cfg.name
         d.nameLbl.TextColor3 = color
@@ -662,9 +678,19 @@ local function updPlayer(plr, lr, vp)
         d.distLbl.Text = dist .. " studs"
     end
 
-    if d.hpBB.Enabled then
+    d.hpWrap.Visible = rootFront and cfg.health
+    if d.hpWrap.Visible then
+        local cx, bw, by
+        if allFront and maxX > minX then
+            cx, bw, by = (minX + maxX) / 2, math.clamp(maxX - minX, 40, 110), maxY
+        else
+            local fsp = w2s(root.Position + Vector3.new(0, -3.15, 0))
+            cx, bw, by = fsp.X, 50, fsp.Y
+        end
         local pct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
         local hc = hpCol(pct)
+        d.hpWrap.Position = UDim2.fromOffset(round(cx), round(by) + 5)
+        d.hpWrap.Size = UDim2.fromOffset(round(bw), 22)
         d.hpFill.Size = UDim2.fromScale(pct, 1)
         d.hpFill.BackgroundColor3 = hc
         d.hpLbl.Text = round(hum.Health) .. " HP"
